@@ -785,18 +785,22 @@ namespace Spine.Unity.Editor {
 
 	public class TextureModificationWarningProcessor : UnityEditor.AssetModificationProcessor {
 		static string[] OnWillSaveAssets (string[] paths) {
-			if (SpineEditorUtilities.Preferences.textureImporterWarning) {
-				foreach (string path in paths) {
-					if ((path != null) &&
-						(path.EndsWith(".png.meta", System.StringComparison.Ordinal) ||
-						 path.EndsWith(".jpg.meta", System.StringComparison.Ordinal))) {
+			foreach (string path in paths) {
+				if (path == null || (!path.EndsWith(".png.meta", System.StringComparison.Ordinal) &&
+					!path.EndsWith(".jpg.meta", System.StringComparison.Ordinal)))
+					continue;
 
-						string texturePath = System.IO.Path.ChangeExtension(path, null); // .meta removed
-						string atlasPath = System.IO.Path.ChangeExtension(texturePath, "atlas.txt");
-						if (System.IO.File.Exists(atlasPath))
-							SpineEditorUtilities.IssueWarningsForUnrecommendedTextureSettings(texturePath);
-					}
-				}
+				string texturePath = System.IO.Path.ChangeExtension(path, null);
+				string atlasPath = System.IO.Path.ChangeExtension(texturePath, "atlas.txt");
+				if (!System.IO.File.Exists(atlasPath))
+					continue;
+
+				// Saving can run inside the initial import, before the preferences asset is available.
+				// Only the advisory texture check needs the asset database.
+				EditorApplication.delayCall += () => {
+					if (System.IO.File.Exists(atlasPath) && SpineEditorUtilities.Preferences.textureImporterWarning)
+						SpineEditorUtilities.IssueWarningsForUnrecommendedTextureSettings(texturePath);
+				};
 			}
 			return paths;
 		}
