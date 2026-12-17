@@ -82,7 +82,9 @@ namespace Spine.Unity.Editor {
 		static int wasPreferencesAssetCreated = 0;
 #endif
 
-		public const string SPINE_SETTINGS_ASSET_PATH = "Assets/Editor/SpineSettings.asset";
+		const string SettingsDirectory = "Plugins/Spine/Editor";
+		const string SettingsFile = SettingsDirectory + "/SpineSettings.asset";
+		public const string SPINE_SETTINGS_ASSET_PATH = "Assets/" + SettingsFile;
 
 		internal const float DEFAULT_DEFAULT_SCALE = 0.01f;
 		public float defaultScale = DEFAULT_DEFAULT_SCALE;
@@ -276,25 +278,40 @@ namespace Spine.Unity.Editor {
 				return settings;
 
 			settings = AssetDatabase.LoadAssetAtPath<SpinePreferences>(SPINE_SETTINGS_ASSET_PATH);
-			if (settings == null)
-				settings = FindSpinePreferences();
 			// During the first import after deleting Library, the file can exist before
 			// AssetDatabase has imported it. Never replace a project's saved settings
 			// with a new asset containing the defaults in that case.
-			if (settings == null && System.IO.File.Exists(System.IO.Path.Combine(Application.dataPath, "Editor/SpineSettings.asset"))) {
+			if (settings == null && System.IO.File.Exists(System.IO.Path.Combine(Application.dataPath, SettingsFile))) {
 				AssetDatabase.ImportAsset(SPINE_SETTINGS_ASSET_PATH, ImportAssetOptions.ForceSynchronousImport);
 				settings = AssetDatabase.LoadAssetAtPath<SpinePreferences>(SPINE_SETTINGS_ASSET_PATH);
 				if (settings == null)
 					throw new System.InvalidOperationException("The existing Spine settings asset could not be loaded; refusing to overwrite it: " + SPINE_SETTINGS_ASSET_PATH);
 			}
+			if (settings == null)
+				settings = FindSpinePreferences();
 			if (settings == null) {
 				settings = ScriptableObject.CreateInstance<SpinePreferences>();
 				SpineEditorUtilities.OldPreferences.CopyOldToNewPreferences(ref settings);
 				// Multiple threads may be calling this method during import, creating the folder
 				// multiple times with ascending number suffix. Atomic wasPreferencesDirCreated int
 				// variable is used to prevent any redundant create operations.
-				if (!AssetDatabase.IsValidFolder("Assets/Editor") && Interlocked.Exchange(ref wasPreferencesDirCreated, 1) == 0)
-					AssetDatabase.CreateFolder("Assets", "Editor");
+				if (!AssetDatabase.IsValidFolder("Assets/" + SettingsDirectory) && Interlocked.Exchange(ref wasPreferencesDirCreated, 1) == 0) {
+					string parent = "Assets";
+					string directory = Application.dataPath;
+					foreach (string segment in SettingsDirectory.Split('/')) {
+						string path = parent + "/" + segment;
+						directory = System.IO.Path.Combine(directory, segment);
+						if (!AssetDatabase.IsValidFolder(path)) {
+							if (System.IO.Directory.Exists(directory))
+								AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceSynchronousImport);
+							else
+								AssetDatabase.CreateFolder(parent, segment);
+							if (!AssetDatabase.IsValidFolder(path))
+								throw new System.InvalidOperationException("Could not create or import Spine settings folder: " + path);
+						}
+						parent = path;
+					}
+				}
 				if (Interlocked.Exchange(ref wasPreferencesAssetCreated, 1) == 0)
 					AssetDatabase.CreateAsset(settings, SPINE_SETTINGS_ASSET_PATH);
 			}
